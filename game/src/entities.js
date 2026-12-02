@@ -17,10 +17,13 @@ function vhMakeSpore(rng, wave) {
   const cx = VH.W / 2, cy = (VH.HUD_H + VH.H) / 2;
   const ang = Math.atan2(cy - p.y, cx - p.x) + (rng() - 0.5) * 0.9;
   const sp = 30 + rng() * 30 + wave * 3;
+  /* One spore in ten is golden: 5x points, a risk worth chasing. */
+  const golden = rng() < 0.10;
   return {
-    kind: 'spore', x: p.x, y: p.y,
+    kind: golden ? 'golden' : 'spore', x: p.x, y: p.y,
     vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
-    r: VH.SPORE_R, wob: rng() * 6.2832, wobAmp: 14 + rng() * 26,
+    r: golden ? VH.SPORE_R + 3 : VH.SPORE_R,
+    wob: rng() * 6.2832, wobAmp: 14 + rng() * 26,
     wobFreq: 1 + rng() * 1.6, t: 0, pulse: rng() * 6.2832
   };
 }
@@ -30,12 +33,32 @@ function vhMakeShard(rng, wave) {
   const p = vhSpawnPoint(rng);
   const cx = VH.W / 2, cy = (VH.HUD_H + VH.H) / 2;
   const ang = Math.atan2(cy - p.y, cx - p.x) + (rng() - 0.5) * 0.7;
+  /* Wave 3+: some shards are purple seekers that hunt the player. */
+  if (wave >= 3 && rng() < 0.25) {
+    const sp = 95 + rng() * 35 + wave * 8;
+    return {
+      kind: 'seeker', x: p.x, y: p.y,
+      vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+      r: VH.SHARD_R - 2, rot: rng() * 6.2832, spin: (rng() - 0.5) * 8,
+      nearPaid: false, home: true, seek: true, t: 0
+    };
+  }
+  /* Wave 4+: some shards are big orange brutes — slow, huge, impossible to miss. */
+  if (wave >= 4 && rng() < 0.22) {
+    const sp = 48 + rng() * 22 + wave * 4;
+    return {
+      kind: 'brute', x: p.x, y: p.y,
+      vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+      r: VH.SHARD_R + 8, rot: rng() * 6.2832, spin: (rng() - 0.5) * 2,
+      nearPaid: false, home: false, seek: false, t: 0
+    };
+  }
   const sp = 78 + rng() * 46 + wave * 13;
   return {
     kind: 'shard', x: p.x, y: p.y,
     vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
     r: VH.SHARD_R, rot: rng() * 6.2832, spin: (rng() - 0.5) * 6,
-    nearPaid: false, home: wave >= 3 && rng() < 0.35, t: 0
+    nearPaid: false, home: wave >= 3 && rng() < 0.35, seek: false, t: 0
   };
 }
 
@@ -50,11 +73,13 @@ function vhUpdateShard(sh, dt, world) {
   sh.t += dt;
   sh.rot += sh.spin * dt;
   if (sh.home && world.player.alive) {
+    /* Seekers hunt hard; ordinary homing shards only drift toward you. */
+    const pull = sh.seek ? 260 : 110;
     const dx = world.player.x - sh.x, dy = world.player.y - sh.y;
     const d = Math.hypot(dx, dy) || 1;
-    sh.vx += (dx / d) * 110 * dt;
-    sh.vy += (dy / d) * 110 * dt;
-    const sp = Math.hypot(sh.vx, sh.vy), cap = 240 + world.wave * 10;
+    sh.vx += (dx / d) * pull * dt;
+    sh.vy += (dy / d) * pull * dt;
+    const sp = Math.hypot(sh.vx, sh.vy), cap = (sh.seek ? 300 : 240) + world.wave * 10;
     if (sp > cap) { sh.vx *= cap / sp; sh.vy *= cap / sp; }
   }
   sh.x += sh.vx * dt;

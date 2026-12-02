@@ -49,28 +49,41 @@ function vhBuildBackground() {
 
 function vhDrawSpore(ctx, s) {
   const pulse = 1 + Math.sin(s.pulse) * 0.12;
+  const golden = s.kind === 'golden';
+  const col = golden ? VH.COLOURS.golden : VH.COLOURS.spore;
+  const core = golden ? VH.COLOURS.goldenCore : VH.COLOURS.sporeCore;
   ctx.save();
   ctx.translate(s.x, s.y);
-  ctx.shadowColor = VH.COLOURS.spore;
-  ctx.shadowBlur = 14;
-  ctx.fillStyle = VH.COLOURS.spore;
+  ctx.shadowColor = col;
+  ctx.shadowBlur = golden ? 20 : 14;
+  ctx.fillStyle = col;
   ctx.beginPath(); ctx.arc(0, 0, s.r * pulse, 0, 6.2832); ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.fillStyle = VH.COLOURS.sporeCore;
+  ctx.fillStyle = core;
   ctx.beginPath(); ctx.arc(0, 0, s.r * 0.45, 0, 6.2832); ctx.fill();
-  ctx.strokeStyle = 'rgba(57,255,136,0.5)';
+  ctx.strokeStyle = golden ? 'rgba(255,210,61,0.7)' : 'rgba(57,255,136,0.5)';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(0, 0, s.r + 5 + Math.sin(s.pulse * 1.3) * 2, 0, 6.2832); ctx.stroke();
+  if (golden) {
+    /* A star mark so gold reads at a glance, even shrunk. */
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.moveTo(0, -5); ctx.lineTo(1.5, -1.5); ctx.lineTo(5, -1.5); ctx.lineTo(2.4, 1); ctx.lineTo(3.2, 4.6);
+    ctx.lineTo(0, 2.6); ctx.lineTo(-3.2, 4.6); ctx.lineTo(-2.4, 1); ctx.lineTo(-5, -1.5); ctx.lineTo(-1.5, -1.5);
+    ctx.closePath(); ctx.fill();
+  }
   ctx.restore();
 }
 
 function vhDrawShard(ctx, sh) {
+  const col = sh.kind === 'seeker' ? VH.COLOURS.seeker : sh.kind === 'brute' ? VH.COLOURS.brute : VH.COLOURS.shard;
+  const core = sh.kind === 'seeker' ? VH.COLOURS.seekerCore : sh.kind === 'brute' ? VH.COLOURS.bruteCore : VH.COLOURS.shardCore;
   ctx.save();
   ctx.translate(sh.x, sh.y);
   ctx.rotate(sh.rot);
-  ctx.shadowColor = VH.COLOURS.shard;
+  ctx.shadowColor = col;
   ctx.shadowBlur = 16;
-  ctx.fillStyle = VH.COLOURS.shard;
+  ctx.fillStyle = col;
   ctx.beginPath();
   ctx.moveTo(0, -sh.r - 4);
   ctx.lineTo(sh.r * 0.72, -sh.r * 0.2);
@@ -83,8 +96,35 @@ function vhDrawShard(ctx, sh) {
   ctx.closePath();
   ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.fillStyle = VH.COLOURS.shardCore;
+  ctx.fillStyle = core;
   ctx.beginPath(); ctx.arc(0, 0, sh.r * 0.32, 0, 6.2832); ctx.fill();
+  if (sh.kind === 'seeker') {
+    /* Seekers wear a ring: the eye reads "hunts you" instantly. */
+    ctx.strokeStyle = 'rgba(196,77,255,0.8)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, sh.r + 7, 0, 6.2832); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* A cyan hex shield pickup, glowing so it reads as a prize, not a threat. */
+function vhDrawShieldPickup(ctx, pk) {
+  const pulse = 1 + Math.sin(pk.pulse) * 0.1;
+  ctx.save();
+  ctx.translate(pk.x, pk.y);
+  ctx.shadowColor = VH.COLOURS.shield;
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = VH.COLOURS.shield;
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * 6.2832 + Math.PI / 6;
+    const x = Math.cos(a) * pk.r * pulse, y = Math.sin(a) * pk.r * pulse;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = VH.COLOURS.shieldCore;
+  ctx.beginPath(); ctx.arc(0, 0, pk.r * 0.3, 0, 6.2832); ctx.fill();
   ctx.restore();
 }
 
@@ -96,6 +136,28 @@ function vhDrawPlayer(w, ctx) {
   const bob = w.state === 'title' ? Math.sin(w.time * 2) * 6 : 0;
   const y = w.state === 'title' ? 520 : p.y;
   const x = w.state === 'title' ? VH.W / 2 : p.x;
+  /* Fading trail so motion reads at a glance. */
+  if (w.state === 'playing' && p.trail.length > 2) {
+    for (let i = 0; i < p.trail.length; i++) {
+      const t = p.trail[i];
+      const a = (i / p.trail.length) * 0.35;
+      ctx.fillStyle = 'rgba(51,224,255,' + a.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, 3 + (i / p.trail.length) * 5, 0, 6.2832);
+      ctx.fill();
+    }
+  }
+  /* A live shield wears a bright ring around the ship. */
+  if (w.shieldT > 0) {
+    ctx.save();
+    ctx.translate(x, y + bob);
+    ctx.strokeStyle = 'rgba(125,255,242,0.9)';
+    ctx.shadowColor = VH.COLOURS.shield;
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 30 + Math.sin(w.time * 5) * 2, 0, 6.2832); ctx.stroke();
+    ctx.restore();
+  }
   ctx.save();
   ctx.translate(x, y + bob);
   ctx.rotate(ang);
@@ -163,6 +225,28 @@ function vhDrawHUD(w, ctx) {
 
   for (let i = 0; i < VH.START_LIVES; i++) {
     vhHeart(ctx, VH.W - 34 - i * 34, 34, 24, i < w.lives);
+  }
+  /* A live shield shows as a hex badge with its seconds left. */
+  if (w.shieldT > 0) {
+    const sx = VH.W - 34 - VH.START_LIVES * 34 - 16;
+    ctx.save();
+    ctx.translate(sx, 34);
+    ctx.fillStyle = VH.COLOURS.shield;
+    ctx.shadowColor = VH.COLOURS.shield;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * 6.2832 + Math.PI / 6;
+      const x = Math.cos(a) * 11, y = Math.sin(a) * 11;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+    ctx.fillStyle = VH.COLOURS.shield;
+    ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(Math.ceil(w.shieldT) + 's', sx - 16, 40);
   }
 }
 
@@ -246,8 +330,10 @@ function vhDrawTitle(w, ctx) {
   ctx.fillStyle = VH.COLOURS.text;
   ctx.font = '600 18px "Segoe UI", system-ui, sans-serif';
   ctx.fillText('WASD / ARROWS — FLY', VH.W / 2, 300);
-  ctx.fillText('GREEN SPORES BUILD YOUR COMBO  ·  NEAR-MISS A RED SHARD FOR BONUS', VH.W / 2, 330);
-  ctx.fillText('3 LIVES  ·  R RESTARTS INSTANTLY  ·  P PAUSES', VH.W / 2, 360);
+  ctx.fillText('GREEN SPORES BUILD YOUR COMBO  ·  GOLD SPORES PAY 5x', VH.W / 2, 330);
+  ctx.fillText('PURPLE SEEKERS HUNT YOU  ·  ORANGE BRUTES BLOCK THE WAY', VH.W / 2, 360);
+  ctx.fillText('GRAB A CYAN SHIELD — IT EATS THE NEXT HIT  ·  NEAR-MISS A SHARD FOR BONUS', VH.W / 2, 390);
+  ctx.fillText('3 LIVES  ·  R RESTARTS INSTANTLY  ·  P PAUSES', VH.W / 2, 420);
   const blink = w.shotMode ? 1 : 0.55 + 0.45 * Math.sin(w.time * 4);
   ctx.globalAlpha = blink;
   ctx.fillStyle = VH.COLOURS.gold;
@@ -295,7 +381,7 @@ function vhDrawGameOver(w, ctx) {
   ctx.font = '600 21px "Segoe UI", system-ui, sans-serif';
   ctx.fillText('BEST COMBO  x' + Math.min(1 + Math.floor(w.bestCombo / VH.COMBO_STEP), VH.COMBO_MAX) + '  (' + w.bestCombo + ' SPORES)', VH.W / 2, 372);
   ctx.fillText('WAVES CLEARED  ' + w.stats.wavesCleared + '   ·   SPORES HARVESTED  ' + w.stats.collected, VH.W / 2, 404);
-  ctx.fillText('NEAR MISSES  ' + w.stats.nearMisses, VH.W / 2, 436);
+  ctx.fillText('GOLDEN  ' + w.stats.golden + '   ·   NEAR MISS  ' + w.stats.nearMisses + '   ·   SHIELDS  ' + w.stats.shieldsUsed, VH.W / 2, 436);
   const blink = w.shotMode ? 1 : 0.55 + 0.45 * Math.sin(w.time * 4);
   ctx.globalAlpha = blink;
   ctx.fillStyle = VH.COLOURS.gold;
@@ -313,6 +399,7 @@ function vhRender(w, ctx) {
   ctx.drawImage(VH_BG, 0, 0);
   for (const s of w.spores) vhDrawSpore(ctx, s);
   for (const sh of w.shards) vhDrawShard(ctx, sh);
+  for (const pk of w.pickups) vhDrawShieldPickup(ctx, pk);
   for (const pt of w.particles) {
     ctx.globalAlpha = Math.max(0, 1 - pt.life / pt.max);
     ctx.fillStyle = pt.color;
