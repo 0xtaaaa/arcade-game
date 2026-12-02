@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError } from './vendor/makefun-game.ts';
@@ -14,8 +14,12 @@ const caps = {
 };
 
 try {
-  rmSync(out, { recursive: true, force: true });
+  // Never remove /output itself: in the grader it is a root-owned mount
+  // point the program (user 65534) cannot remove. Clear only its entries.
   mkdirSync(out, { recursive: true });
+  for (const entry of readdirSync(out)) {
+    rmSync(join(out, entry), { recursive: true, force: true });
+  }
   cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
   cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
   writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
