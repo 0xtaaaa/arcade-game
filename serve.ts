@@ -12,7 +12,7 @@ const types: Record<string, string> = {
 
 const server = createServer((req, res) => {
   const raw = decodeURIComponent((req.url || '/').split('?')[0]);
-  const rel = normalize(raw).replace(/^(\.\.[\/\\])+/, '');
+  const rel = normalize(raw).replace(/^(\.\.[/\\])+/, '');
   const file = join(root, rel === '/' ? 'index.html' : rel);
   if (!file.startsWith(root + sep)) {
     res.writeHead(403);
