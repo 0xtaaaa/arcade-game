@@ -49,5 +49,13 @@ function vhSound(name, combo) {
   } else if (name === 'over') {
     vhBeep(330, 0.2, 'triangle', 0.09, 220);
     setTimeout(() => vhBeep(220, 0.34, 'triangle', 0.09, 110), 200);
+  } else if (name === 'shield') {
+    vhBeep(660, 0.1, 'sine', 0.09, 990);
+    setTimeout(() => vhBeep(990, 0.14, 'sine', 0.09, 1320), 100);
+  } else if (name === 'absorb') {
+    vhBeep(880, 0.12, 'triangle', 0.1, 440);
+  } else if (name === 'gold') {
+    vhBeep(1040, 0.1, 'sine', 0.1, 1560);
+    setTimeout(() => vhBeep(1560, 0.16, 'sine', 0.1, 2080), 90);
   }
 }

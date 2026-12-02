@@ -28,6 +28,30 @@ function vhSeedAmbient(w, nSpores, nShards) {
   }
 }
 
+/* Place one of each new threat and prize where the camera can see them. */
+function vhPlaceShowcase(w) {
+  const g = vhMakeSpore(w.rng, w.wave);
+  g.kind = 'golden';
+  g.r = VH.SPORE_R + 3;
+  g.x = VH.W * 0.30; g.y = 300;
+  w.spores.push(g);
+  const sk = vhMakeShard(w.rng, Math.max(3, w.wave));
+  sk.kind = 'seeker';
+  sk.home = true;
+  sk.seek = true;
+  sk.r = VH.SHARD_R - 2;
+  sk.x = VH.W * 0.68; sk.y = 260;
+  w.shards.push(sk);
+  const br = vhMakeShard(w.rng, Math.max(4, w.wave));
+  br.kind = 'brute';
+  br.r = VH.SHARD_R + 8;
+  br.x = VH.W * 0.78; br.y = 480;
+  w.shards.push(br);
+  const pk = vhMakeShieldPickup(w.rng);
+  pk.x = VH.W * 0.22; pk.y = 500;
+  w.pickups.push(pk);
+}
+
 /* After a driven shot, fade any death flash; if the autopilot died, restart and replay. */
 function vhSettleShot(w, wave) {
   for (let i = 0; i < 12 && w.deathFlash > 0; i++) vhDrive(w, 30);
@@ -39,7 +63,7 @@ function vhSettleShot(w, wave) {
       w.waveQuota = vhWaveQuota(wave);
       w.waveCollected = 3;
       w.banner = 'WAVE ' + wave;
-      w.bannerSub = 'FASTER SHARDS — SPIRAL SPORES';
+      w.bannerSub = wave >= 4 ? 'SEEKERS HUNT — BRUTES BLOCK THE WAY' : wave >= 3 ? 'FASTER SHARDS — SEEKERS HUNT' : 'MORE SHARDS — FASTER DRIFT';
       w.bannerT = 2.2;
     }
     vhDrive(w, 180);
@@ -74,6 +98,7 @@ function vhForceGameOver(w) {
   w.state = 'over';
   w.deathFlash = 0;
   w.shake = 0;
+  w.bannerT = 0;
 }
 
 function vhApplyShot(world, shot) {
@@ -85,23 +110,34 @@ function vhApplyShot(world, shot) {
   } else if (shot === 'play') {
     world.state = 'playing';
     world.autopilot = true;
-    vhSeedAmbient(world, 11, 6);
-    vhDrive(world, 60 * 5);
-    vhSettleShot(world, 1);
+    world.wave = 3;
+    world.waveQuota = vhWaveQuota(3);
+    world.waveCollected = 5;
+    world.banner = 'WAVE 3';
+    world.bannerSub = 'FASTER SHARDS — SEEKERS HUNT';
+    world.bannerT = 2.2;
+    vhSeedAmbient(world, 13, 8);
+    vhPlaceShowcase(world);
+    vhDrive(world, 60 * 6);
+    vhSettleShot(world, 3);
   } else if (shot === 'wave') {
     world.state = 'playing';
     world.autopilot = true;
-    world.wave = 4;
-    world.waveQuota = vhWaveQuota(4);
-    world.waveCollected = 3;
-    world.banner = 'WAVE 4';
-    world.bannerSub = 'FASTER SHARDS — SPIRAL SPORES';
+    world.wave = 6;
+    world.waveQuota = vhWaveQuota(6);
+    world.waveCollected = 8;
+    world.banner = 'WAVE 6';
+    world.bannerSub = 'SEEKERS HUNT — BRUTES BLOCK THE WAY';
     world.bannerT = 2.2;
-    vhSeedAmbient(world, 15, 13);
-    vhDrive(world, 60 * 3);
+    vhSeedAmbient(world, 16, 15);
+    vhPlaceShowcase(world);
+    vhDrive(world, 60 * 4);
     vhSeedAmbient(world, 6, 8);
+    vhPlaceShowcase(world);
     vhDrive(world, 30);
-    vhSettleShot(world, 4);
+    vhSettleShot(world, 6);
+    /* Show the shield ring live on the ship for the wave shot. */
+    if (world.state === 'playing' && world.shieldT <= 0) world.shieldT = 6;
   } else if (shot === 'end') {
     world.state = 'playing';
     world.autopilot = true;

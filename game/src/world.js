@@ -14,13 +14,16 @@ function vhNewWorld(seed) {
     wave: 1,
     waveQuota: vhWaveQuota(1),
     waveCollected: 0,
-    player: { x: VH.W / 2, y: VH.H / 2 + 40, r: VH.PLAYER_R, angle: -Math.PI / 2, invuln: 0, alive: true },
+    player: { x: VH.W / 2, y: VH.H / 2 + 40, r: VH.PLAYER_R, angle: -Math.PI / 2, invuln: 0, alive: true, trail: [] },
     spores: [],
     shards: [],
+    pickups: [],
+    shieldT: 0,
     particles: [],
     floats: [],
     spawnSporeT: 0,
     spawnShardT: 0.8,
+    spawnShieldT: 5,
     patternT: 6,
     deathFlash: 0,
     deathReason: '',
@@ -30,7 +33,7 @@ function vhNewWorld(seed) {
     bannerT: 0,
     autopilot: false,
     shotMode: false,
-    stats: { collected: 0, nearMisses: 0, wavesCleared: 0 }
+    stats: { collected: 0, nearMisses: 0, wavesCleared: 0, golden: 0, shieldsUsed: 0 }
   };
 }
 
@@ -60,9 +63,11 @@ function vhNextWave(w) {
   w.waveQuota = vhWaveQuota(w.wave);
   w.stats.wavesCleared++;
   w.banner = 'WAVE ' + w.wave;
-  w.bannerSub = w.wave >= 3 ? 'FASTER SHARDS — SPIRAL SPORES' : 'MORE SHARDS — FASTER DRIFT';
+  w.bannerSub = w.wave >= 4 ? 'SEEKERS HUNT — BRUTES BLOCK THE WAY' : w.wave >= 3 ? 'FASTER SHARDS — SEEKERS HUNT' : 'MORE SHARDS — FASTER DRIFT';
   w.bannerT = 2.2;
   vhSound('wave');
+  /* Every wave drops one shield pickup: grab it before the wave peaks. */
+  if (w.pickups.length < 1) w.pickups.push(vhMakeShieldPickup(w.rng));
   if (w.wave >= 3) vhSpawnSpiral(w);
   else vhSpawnSporeRing(w, 6);
 }
@@ -104,16 +109,19 @@ function vhCollectSpore(w, s) {
   w.combo++;
   if (w.combo > w.bestCombo) w.bestCombo = w.combo;
   const mult = vhMultiplier(w);
-  const pts = VH.SPORE_VALUE * mult;
+  /* Golden spores pay 5x and ring a high chime. */
+  const golden = s.kind === 'golden';
+  const pts = (golden ? VH.GOLDEN_VALUE : VH.SPORE_VALUE) * mult;
   w.score += pts;
   w.waveCollected++;
   w.stats.collected++;
-  vhBurstParticles(w, s.x, s.y, VH.COLOURS.spore, 10, 160);
-  vhAddFloat(w, s.x, s.y - 14, '+' + pts, VH.COLOURS.spore, 20);
+  if (golden) w.stats.golden++;
+  vhBurstParticles(w, s.x, s.y, golden ? VH.COLOURS.golden : VH.COLOURS.spore, golden ? 16 : 10, golden ? 220 : 160);
+  vhAddFloat(w, s.x, s.y - 14, (golden ? 'GOLD +' : '+') + pts, golden ? VH.COLOURS.golden : VH.COLOURS.spore, golden ? 24 : 20);
   if (w.combo > 0 && w.combo % VH.COMBO_STEP === 0) {
     vhAddFloat(w, s.x, s.y - 40, 'COMBO x' + mult, VH.COLOURS.gold, 24);
   }
-  vhSound('collect', w.combo);
+  vhSound(golden ? 'gold' : 'collect', w.combo);
   if (w.waveCollected >= w.waveQuota) vhNextWave(w);
 }
 
@@ -127,10 +135,15 @@ function vhNearMiss(w, sh) {
 }
 
 function vhHitShard(w, sh) {
+  /* A live shield eats the hit instead of a life. */
+  if (w.shieldT > 0) {
+    vhShieldAbsorb(w, sh);
+    return;
+  }
   w.lives--;
   w.combo = 0;
   w.deathFlash = 1;
-  w.deathReason = 'SHARD HIT';
+  w.deathReason = sh.kind === 'seeker' ? 'SEEKER GOT YOU' : sh.kind === 'brute' ? 'BRUTE CRUSHED YOU' : 'SHARD HIT';
   w.shake = 14;
   vhBurstParticles(w, w.player.x, w.player.y, VH.COLOURS.shard, 26, 260);
   vhBurstParticles(w, w.player.x, w.player.y, VH.COLOURS.player, 12, 180);
@@ -140,6 +153,7 @@ function vhHitShard(w, sh) {
   if (w.lives <= 0) {
     w.state = 'over';
     w.player.alive = false;
+    w.bannerT = 0;
     vhSound('over');
   } else {
     w.player.invuln = VH.INVULN_S;
@@ -211,6 +225,7 @@ function vhUpdateWorld(w, dt) {
 
   const p = w.player;
   if (p.invuln > 0) p.invuln -= dt;
+  if (w.shieldT > 0) w.shieldT -= dt;
 
   /* Movement: keys (or autopilot) apply the same frame they are read. */
   let mx = 0, my = 0;
@@ -224,6 +239,9 @@ function vhUpdateWorld(w, dt) {
   p.x = vhClamp(p.x + mx * VH.PLAYER_SPEED * dt, 18, VH.W - 18);
   p.y = vhClamp(p.y + my * VH.PLAYER_SPEED * dt, VH.HUD_H + 18, VH.H - 18);
   if (mx || my) p.angle = Math.atan2(my, mx);
+  /* A short fading trail so motion reads at a glance. */
+  p.trail.push({ x: p.x, y: p.y });
+  if (p.trail.length > 14) p.trail.shift();
 
   /* Spawning: waves raise the pace and the shard count. */
   w.spawnSporeT -= dt;
@@ -237,6 +255,12 @@ function vhUpdateWorld(w, dt) {
     w.shards.push(vhMakeShard(w.rng, w.wave));
     w.spawnShardT = Math.max(0.55, 1.7 - w.wave * 0.13) * (0.8 + w.rng() * 0.4);
   }
+  /* A shield pickup drifts in now and then when none is on screen. */
+  w.spawnShieldT -= dt;
+  if (w.spawnShieldT <= 0 && w.pickups.length < 1 && w.shieldT <= 0) {
+    w.pickups.push(vhMakeShieldPickup(w.rng));
+    w.spawnShieldT = 9 + w.rng() * 6;
+  }
   w.patternT -= dt;
   if (w.patternT <= 0) {
     w.patternT = 7 + w.rng() * 4;
@@ -246,8 +270,19 @@ function vhUpdateWorld(w, dt) {
 
   for (const s of w.spores) vhUpdateSpore(s, dt);
   for (const sh of w.shards) vhUpdateShard(sh, dt, w);
+  for (const pk of w.pickups) vhUpdateShieldPickup(pk, dt);
   w.spores = w.spores.filter((s) => !vhOffScreen(s, 70));
   w.shards = w.shards.filter((s) => !vhOffScreen(s, 70));
+
+  /* Collect shield pickups. */
+  for (let i = w.pickups.length - 1; i >= 0; i--) {
+    const pk = w.pickups[i];
+    const rr = p.r + pk.r + 4;
+    if (vhDist2(p.x, p.y, pk.x, pk.y) < rr * rr) {
+      w.pickups.splice(i, 1);
+      vhCollectShield(w, pk);
+    }
+  }
 
   /* Collect spores. */
   for (let i = w.spores.length - 1; i >= 0; i--) {
